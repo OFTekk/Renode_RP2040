@@ -518,21 +518,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                             writeCallback: (_, value) =>
                             {
-                                var cpu = CurrentCpu() + 1;
-                                if (cpu == spinlocks[id])
-                                {
-                                    spinlocks[id] = 0;
-                                }
+                                lock (coreSynchronization)
+                                { 
+                                    spinlocks[id] = 0;                                 //any write releases
+                                } 
                             },
                             valueProviderCallback: _ =>
                             {
-                                var cpu = CurrentCpu() + 1;
-                                if (spinlocks[id] == 0 || spinlocks[id] == cpu)
+                                lock (coreSynchronization)
                                 {
-                                    spinlocks[id] = cpu;
-                                    return (ulong)(1 << id);
+                                    if (spinlocks[id] == 0)                            // claim only if free
+                                    {
+                                        spinlocks[id] = CurrentCpu() + 1;              // kept only for debugging
+                                        return (ulong)(1u << id);
+                                    }
+                                    return 0;                                          // locked, even by the same core
                                 }
-                                return 0;
                             },
                             name: r.ToString());
                     spinlockNumber++;
